@@ -172,32 +172,32 @@
    claims as any other load. `load` reads and evaluates the source; SCI is
    handed an empty source and only records the namespace as loaded.
 
-   A miss becomes the actionable :loader/unreadable — SCI needs a source,
-   and a name the loader cannot serve is not a source it can evaluate
-   (the same error a delegate-resolved, source-less namespace gets below,
-   so the diagnostic does not depend on which host could see a host
-   namespace from inside the evaluation)."
-  [ctx-holder l-holder]
+   A miss first asks SHARE-FN, `(fn [ctx ns-sym])` → truthy when it
+   installed a loaded host namespace into CTX by reference. Without a
+   share-fn (or when it declines), the miss becomes the actionable
+   :loader/unreadable — SCI needs a source, and a name the loader cannot
+   serve is not a source it can evaluate."
+  [ctx-holder l-holder share-fn]
   (fn [{:keys [namespace]}]
     (let [l @l-holder
           ctx @ctx-holder
           nm (str namespace)
-          _ (try
-              (loader/load l {:kind :ns :name nm :load? true})
-              (catch Throwable e
-                (if (and (instance? clojure.lang.ExceptionInfo e)
-                         (= :loader/miss (:type (ex-data e))))
-                  (throw (ex-info (str "loader " (:id l) " has no source for namespace " nm
-                                       "; shared host namespaces must be injected at "
-                                       "construction (:namespaces)")
-                                  {:type :loader/unreadable :kind :ns :name nm}
-                                  e))
-                  (throw e))))]
-      (when-not (sci/find-ns ctx (symbol nm))
-        (throw (ex-info (str "loader " (:id l) " resolved namespace " nm
-                             " by reference, without a source in this context; "
-                             "shared namespaces are injected at construction (:namespaces)")
-                        {:type :loader/unreadable :kind :ns :name nm})))
+          sym (symbol nm)
+          miss (try
+                 (loader/load l {:kind :ns :name nm :load? true})
+                 nil
+                 (catch Throwable e
+                   (if (and (instance? clojure.lang.ExceptionInfo e)
+                            (= :loader/miss (:type (ex-data e))))
+                     e
+                     (throw e))))]
+      (when share-fn
+        (share-fn ctx sym))
+      (when-not (sci/find-ns ctx sym)
+        (throw (ex-info (str "loader " (:id l) " has no source for namespace " nm
+                             " and no loaded host namespace to share")
+                        {:type :loader/unreadable :kind :ns :name nm}
+                        miss)))
       {:file nm :source ""})))
 
 ;; ─── Constructor ───────────────────────────────────────────────────────────
@@ -228,6 +228,10 @@
    - :eval-fn    (fn [ctx {:keys [namespace file source load?]}] …) —
                  override the default `sci/eval-string*` (e.g. to register
                  classes missed during analysis and retry)
+   - :share-fn   (fn [ctx ns-sym]) → truthy — called from SCI's require
+                 path with the requested namespace; installs a loaded host
+                 namespace into CTX by reference. A miss without a share
+                 remains :loader/unreadable.
    - :open-fn    resource opener override
    - :release-fn teardown hook called by `unload!`
 
@@ -237,13 +241,13 @@
 
    The context is the loader's `context` (the escape hatch); `unload!`
    leaves SCI objects already handed out alive and just closes the loader."
-  [{:keys [id parent sources resources namespaces sci-opts eval-fn open-fn release-fn base]}]
+  [{:keys [id parent sources resources namespaces sci-opts eval-fn open-fn release-fn base share-fn]}]
   (let [provider (source-provider sources)
         eval-fn (or eval-fn default-eval)
         ctx-holder (atom nil)
         l-holder (atom nil)
         opts (merge sci-opts
-                    {:load-fn (require-load-fn ctx-holder l-holder)}
+                    {:load-fn (require-load-fn ctx-holder l-holder share-fn)}
                     (when (some? namespaces) {:namespaces namespaces}))
         ctx (if (some? base)
               ;; sci/merge-opts rebuilds the ctx from opts: it defaults

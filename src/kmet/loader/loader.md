@@ -411,6 +411,11 @@ implementation with a host seam for *where bytes come from*
 (`babashka.classes`/resource on bb, classpath on the JVM,
 `jolt.host/ns-source` on jolt) and the **share list** supplied by the app
 layer (the lib must not know `kmet.extension`/`kmet.tui.*`/`kmet.libs.*`).
+A share list is a preload, not an access policy: the SCI backend also accepts
+**`:share-fn`**, `(fn [ctx ns-sym])`, which installs a loaded host namespace
+into the context when a require has no source, and the native backend can use
+the host root as its delegate. The kmet extension host uses both to reach every
+loaded `kmet.*` namespace with no allow-list.
 
 Verified JVM facts (probed, not assumed): `proxy [java.lang.ClassLoader]`
 works and is the only viable route — `defineClass` is protected/final and
@@ -899,9 +904,9 @@ upgrades that must satisfy the same suite.
   extension runtime uses this — one base per shared-namespace set, forked
   per extension (`kmet.app.extensions.core/shared-context`).
 - `modules/app/src/kmet/agent/extensions/context.cljc` (moved at 4b-ii-b) — replace `create-context` +
-  `make-load-fn` + `jars-for` plumbing with `loader/sci-loader` + policies
-  (`allow` over the root for the shared layers; per-extension deps resolver
-  injected). `load-extension!` / `unload-extension!` keep their shape
+  `make-load-fn` + `jars-for` plumbing with `loader/sci-loader` (a preloaded
+  shared-layer base plus `:share-fn` for on-demand host namespaces; the
+  per-extension deps resolver injected). `load-extension!` / `unload-extension!` keep their shape
   (`{:extension … :error …}`; shutdown → deregister → `unload!`).
   The four `"Extensions not supported on Jolt"` guards collapse into backend
   selection — **done**: the guards are gone, the jolt branch resolves dep
