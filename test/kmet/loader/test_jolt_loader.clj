@@ -108,7 +108,15 @@
                            "host machinery")
             "the loader's own namespace is rejected with the actionable error")
       (t/is (some? (loader/load host {:kind :resource :name "kmet/loader/loader.md"}))
-            "resources pass through: the view restricts namespaces, not the host's resources"))
+            "resources pass through: the view restricts namespaces, not the host's resources")
+      (t/is (some? (loader/load (host-view (root) #{} {:allow-loader? true})
+                                {:kind :ns :name "kmet.loader.core"}))
+            ":allow-loader? admits the loader namespace")
+      (t/is (identical? (ns-resolve 'clojure.string 'join)
+                        (loader/load (host-view (root) #{}
+                                                {:also (fn [nm] (= nm "clojure.string"))})
+                                     {:kind :var :name "clojure.string/join"}))
+            ":also admits a family the caller cannot enumerate"))
     (t/is true "skipped: the adapter is Jolt-only")))
 
 (deftest adapter-unload-closes-the-loader

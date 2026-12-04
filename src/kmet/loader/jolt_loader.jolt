@@ -132,9 +132,11 @@
 
    `allow` is the policy combinator (a denial propagates, by design); this
    is a view, which is what a caller needs when its own roots may serve a
-   name the host also has."
+   name the host also has. OPTS :allow-loader? passes `kmet.loader.*` like
+   any other host name; the default keeps the historical rejection for
+   consumers whose contract still excludes the loader."
   ([l names] (host-view l names nil))
-  ([l names {:keys [also]}]
+  ([l names {:keys [also allow-loader?]}]
    (let [inner (jolt-of l)]
      (->JoltLoader
       (jl/->loader
@@ -142,7 +144,7 @@
          (if (not (contains? #{:ns :var} (:kind req)))
            (jl/find inner req)
            (let [nm (:name req)]
-             (when (name-allowed? #{"kmet.loader"} nm)
+             (when (and (not allow-loader?) (name-allowed? #{"kmet.loader"} nm))
                (throw (ex-info (str "extension requires " nm
                                     " — the loader is host machinery and is not"
                                     " part of the extension contract")
