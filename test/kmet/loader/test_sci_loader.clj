@@ -229,7 +229,7 @@
         e (err #(load-ns l "app18"))]
     (is (some? e))
     (is (chain-type? e :loader/unreadable))
-    (is (chain-message? e "inject") "the message says how to provide it")
+    (is (chain-message? e "host namespace to share") "the message says how to provide it")
     (is (nil? (ldr/resolve l {:kind :ns :name "app18"})) "nothing was linked")
     (is (nil? (sci/find-ns (ctx-of l) 'app18)) "and nothing was left behind")
     (testing "the same source loads once the requirement can be served"
@@ -277,8 +277,24 @@
             :sources {'app {:file "app.clj" :source "(ns app (:require [kmet.loader.core]))"}}})
         e (err #(load-ns l "app"))]
     (is (some? e))
-    (is (chain-message? e "inject"))
+    (is (chain-message? e "host namespace to share"))
     (is (chain-type? e :loader/unreadable))))
+
+(def ^:private shared-host-value :host-value)
+
+(deftest test-require-shares-a-host-namespace-on-a-miss
+  (let [installed (atom false)
+        share (fn [ctx ns-sym]
+                (when (= ns-sym 'host.shared)
+                  (let [sci-ns (sci/create-ns ns-sym)
+                        v (sci/copy-var* #'shared-host-value sci-ns)]
+                    (sci/add-namespace! ctx ns-sym {'shared-host-value v})
+                    (reset! installed true)
+                    true)))
+        l (lsci/sci-loader {:id "share" :share-fn share})]
+    (is (true? (sci/eval-string* (ctx-of l)
+                                 "(require '[host.shared :as h]) (= :host-value h/shared-host-value)")))
+    (is (true? @installed))))
 
 (deftest test-require-respects-policies
   (let [l (lsci/sci-loader

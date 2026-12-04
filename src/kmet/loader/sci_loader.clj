@@ -191,7 +191,7 @@
                             (= :loader/miss (:type (ex-data e))))
                      e
                      (throw e))))]
-      (when share-fn
+      (when (and miss share-fn)
         (share-fn ctx sym))
       (when-not (sci/find-ns ctx sym)
         (throw (ex-info (str "loader " (:id l) " has no source for namespace " nm
